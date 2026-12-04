@@ -23,6 +23,8 @@
 
 ## News
 
+- **2026-12-04** — 🎉 [**SenseNova-RoboRSI-9B**](https://huggingface.co/sensenova/SenseNova-RoboRSI-9B) achieves an average score of **27.97** on RoboDojo. We have also released a [GGUF version for llama.cpp](https://huggingface.co/sensenova/SenseNova-RoboRSI-9B-GGUF).
+
 - **2026-11-26** — Code and usage guides for [**RoboDojo**](benchmarks/robodojo/README.md) are now available, along with [one-command reproduction scripts](docs/sensenova-roborsi-27b.md#robodojo-reproduction) for [**SenseNova-RoboRSI-27B**](https://huggingface.co/sensenova/SenseNova-RoboRSI-27B).
 
 - **2026-11-23** — 🎉 [**SenseNova-RoboRSI-27B**](https://huggingface.co/sensenova/SenseNova-RoboRSI-27B) is now available, with an average score of **34.7** under RoboDojo’s new Agent evaluation protocol. On real robots, it succeeds in **60%** of pick-and-place trials on Piper, stacks blocks in **90%** of trials on Piper X, and uses Code as Policy to solve a 2×2 cube with both arms.
