@@ -56,6 +56,7 @@ def collect(runs: list[Path]) -> dict[tuple[str, int], dict]:
 def score(cells: dict[tuple[str, int], dict], seeds: str = "all") -> dict:
     report = {"splits": {}, "invalid": []}
     rates = []
+    planner_timeouts = []
     for name, split in TARGET50["splits"].items():
         expected = [s for s in split["seeds"] if seeds == "all" or s == 1]
         split_rates, solved, total = [], 0, 0
@@ -65,6 +66,8 @@ def score(cells: dict[tuple[str, int], dict], seeds: str = "all") -> dict:
                 cell = cells.get((task, seed))
                 if cell is None or cell["status"] not in VALID:
                     report["invalid"].append(f"{name}/{task}_s{seed}")
+                elif cell["status"] == "planner_timeout":
+                    planner_timeouts.append(f"{task}_s{seed}")
                 ok += bool(cell and cell["status"] == "success")
             solved, total = solved + ok, total + len(expected)
             split_rates.append(ok / len(expected))
@@ -77,11 +80,7 @@ def score(cells: dict[tuple[str, int], dict], seeds: str = "all") -> dict:
     report["overall"] = round(100 * sum(rates) / len(rates), 2)
     report["cells_expected"] = sum(s["cells"] for s in report["splits"].values())
     report["cells_valid"] = report["cells_expected"] - len(report["invalid"])
-    report["planner_timeouts"] = sorted(
-        f"{task}_s{seed}"
-        for (task, seed), cell in cells.items()
-        if cell["status"] == "planner_timeout"
-    )
+    report["planner_timeouts"] = sorted(planner_timeouts)
     return report
 
 

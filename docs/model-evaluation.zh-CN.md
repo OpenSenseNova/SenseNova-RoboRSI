@@ -289,7 +289,8 @@ work/model_eval/results/
 续跑使用 `--resume-from` 指定上次调用的 ID。
 使用 `bench status` 查看具体组；RoboCasa 可将两个结果目录传给
 `python -m benchmarks.robocasa365.score` 评分，完整 50-cell seed-1 运行需追加
-`--cells seed1`。单任务检查不代表完整榜单分数。
+`--cells seed1`。即使输入目录中包含其他种子或任务，`planner_timeouts` 也只列出本次评分选中的
+Target50 单元。单任务检查不代表完整榜单分数。
 详见[评测指南](evaluation.zh-CN.md)与 [RoboCasa365](../benchmarks/robocasa365/README.zh-CN.md)。
 
 

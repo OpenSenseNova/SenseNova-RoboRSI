@@ -318,7 +318,9 @@ Groups contain the normal batch plan, per-case results, native artifacts and
 traces. Use a fresh `--run-id` each time. Query a group with `bench status`.
 Score RoboCasa by passing both result directories to
 `python -m benchmarks.robocasa365.score`; append `--cells seed1` for a complete
-50-cell seed-1 run. A smoke check is not a full benchmark score. See
+50-cell seed-1 run. `planner_timeouts` lists only the selected Target50 cells,
+even if the input directories contain other seeds or tasks. A smoke check is
+not a full benchmark score. See
 [evaluation](evaluation.md) and [RoboCasa365](../benchmarks/robocasa365/README.md).
 
 

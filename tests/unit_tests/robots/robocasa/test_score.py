@@ -72,3 +72,17 @@ def test_planner_timeout_is_a_valid_failure_and_other_errors_are_listed(tmp_path
     assert report["planner_timeouts"] == ["ArrangeTea_s1"]
     assert "composite_unseen/ArrangeTea_s1" not in report["invalid"]
     assert "atomic/OpenDrawer_s1" in report["invalid"]
+
+
+def test_planner_timeouts_follow_the_selected_target50_cells(tmp_path):
+    for index, (task, seed) in enumerate(
+        [("OpenDrawer", 2), ("ArrangeTea", 1), ("OpenDrawer", 11), ("OtherTask", 1)]
+    ):
+        write(tmp_path, index, task, seed, "agent_error", "planner timed out")
+    cells = collect([tmp_path])
+    seed1 = score(cells, "seed1")
+    assert seed1["planner_timeouts"] == ["ArrangeTea_s1"]
+    assert seed1["cells_valid"] == 1
+    full = score(cells)
+    assert full["planner_timeouts"] == ["ArrangeTea_s1", "OpenDrawer_s2"]
+    assert full["cells_valid"] == 2
