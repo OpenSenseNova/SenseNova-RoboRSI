@@ -57,6 +57,12 @@ roborsi-trajectory /absolute/path/to/agent-output \
 重试允许重试的失败或尚未发布结果的 case。前一 worker 仍持有执行锁时会拒绝恢复。
 恢复记录保留到旧结果的引用，不覆盖旧运行。
 
+| `service.cleanup` | `status` | `error.code` | `error.retryable` | `--resume-from` |
+| --- | --- | --- | --- | --- |
+| `CaseTimeout` | `infrastructure_error` | `timeout` | `true` | `episode_id != previous.episode_id` |
+| `CaseCancelled` | `cancelled` | `cancelled` | `false` | `episode_id == previous.episode_id` |
+| `ValueError` + `CaseTimeout` | `infrastructure_error` | `infrastructure_error` | `false` | `episode_id == previous.episode_id` |
+
 ## 比较结果
 
 从 `bench status` 获取 case ID：
