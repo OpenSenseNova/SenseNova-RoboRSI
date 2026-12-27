@@ -389,6 +389,65 @@ def test_remote_registry_and_batch_run_without_local_assets_or_docker(tmp_path):
         assert list((tmp_path / "runner-results").rglob("score.json"))
 
 
+@pytest.mark.parametrize("verification_fails", [False, True])
+def test_resume_after_http_cleanup_deadline(tmp_path, monkeypatch, verification_fails):
+    from roborsi.evaluation import orchestration
+    from roborsi.evaluation.agent_process import PythonAgentLauncher
+    from roborsi.evaluation.batch import BatchEvaluator, expand_cases
+    from roborsi.evaluation.deadline import CaseDeadline
+    from roborsi.evaluation.http_benchmark import (
+        HttpBenchmarkExecutor,
+        HttpBenchmarkRegistry,
+    )
+    from roborsi.evaluation.store import ResultStore
+
+    now = [0.0]
+
+    def deadline(duration, *, cancel_event):
+        return CaseDeadline(duration, cancel_event=cancel_event, clock=lambda: now[0])
+
+    def verify_agent():
+        # Agent teardown precedes the HTTP session's final deadline check.
+        now[0] += 61.0
+        if verification_fails:
+            raise ValueError("agent mismatch")
+
+    with server(tmp_path) as (provider, _, client):
+        registry = HttpBenchmarkRegistry({"demo": client.transport.endpoint})
+        store = ResultStore(tmp_path / "results")
+        launcher = PythonAgentLauncher(
+            "tests.unit_tests.roborsi.evaluation.service_child:make_demo_agent",
+            verify_runtime=verify_agent,
+        )
+        runner = orchestration.CaseOrchestrator(
+            registry, store, launcher, HttpBenchmarkExecutor()
+        )
+        batch = BatchEvaluator(registry, store, runner)
+        cases = expand_cases(registry, ["demo"])
+        with monkeypatch.context() as patch:
+            patch.setattr(orchestration, "CaseDeadline", deadline)
+            first = (
+                batch.run("first", cases, "agent", case_timeout_s=60).cases[0].result
+            )
+        assert first.score is None and first.error is not None
+        assert provider.steps == 1
+
+        resumed = batch.run(
+            "next", cases, "agent", case_timeout_s=60, resume_from="first"
+        ).cases[0]
+        assert store.load("first", cases[0].case_id) == first
+        assert store.trace_state("first", cases[0].case_id).complete
+        if verification_fails:
+            assert "agent mismatch" in first.error.details["cleanup_errors"][0]
+            assert not first.error.retryable
+            assert resumed.source_run_id == "first" and provider.steps == 1
+        else:
+            assert first.error.code == "timeout" and first.error.retryable
+            assert resumed.source_run_id == "next" and provider.steps == 2
+            assert resumed.result.episode_id != first.episode_id
+            assert resumed.result.score == 0.75
+
+
 def test_corrupted_http_bytes_never_become_archived_files(tmp_path, monkeypatch):
     with server(tmp_path) as (_, app, client):
         client.start(task(), "one", timeout_s=3)

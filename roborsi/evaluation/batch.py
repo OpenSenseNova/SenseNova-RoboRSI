@@ -17,6 +17,7 @@ import hashlib
 import json
 import math
 import time
+import uuid
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -451,10 +452,14 @@ class BatchEvaluator:
 
         def execute(cell: BatchCase) -> CaseRecord:
             emit("started", cell)
+            episode_id = cell.case_id
+            if resume_from is not None:
+                # A timed-out HTTP session can still own the old episode ID.
+                episode_id = f"{cell.case_id}-{uuid.uuid4().hex}"
             self.orchestrator.run(
                 run_id,
                 cell.case_id,
-                cell.case_id,
+                episode_id,
                 cell.benchmark,
                 cell.task_id,
                 cell.seed,

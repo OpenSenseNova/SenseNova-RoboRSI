@@ -304,18 +304,48 @@ class CaseRunner:
                     in {"timeout", "adapter_error", "infrastructure_error"},
                     details={"stage": stage, "exception": type(error).__name__},
                 )
-            cleanup_errors: list[str] = []
+            cleanup_failures: list[tuple[str, Exception]] = []
             for name, client in (("agent", agent), ("adapter", adapter)):
                 try:
                     client.close()
                 except Exception as exc:
-                    cleanup_errors.append(f"{name}: {type(exc).__name__}: {exc}")
+                    cleanup_failures.append((name, exc))
             if runtime_cleanup is not None:
                 try:
                     runtime_cleanup()
                 except Exception as exc:
-                    cleanup_errors.append(f"runtime: {type(exc).__name__}: {exc}")
-            if cleanup_errors:
+                    cleanup_failures.append(("runtime", exc))
+            # A session may check the case deadline while closing. Preserve
+            # unrelated cleanup failures even if the case has also expired.
+            if (
+                failure is None
+                and deadline is not None
+                and all(
+                    isinstance(exc, (CaseCancelled, CaseTimeout))
+                    for _, exc in cleanup_failures
+                )
+            ):
+                try:
+                    deadline.check()
+                except (CaseCancelled, CaseTimeout) as exc:
+                    status = (
+                        "cancelled"
+                        if isinstance(exc, CaseCancelled)
+                        else "infrastructure_error"
+                    )
+                    failure = ServiceError(
+                        code="cancelled"
+                        if isinstance(exc, CaseCancelled)
+                        else "timeout",
+                        message=str(exc),
+                        retryable=isinstance(exc, CaseTimeout),
+                        details={"stage": "service.cleanup"},
+                    )
+            if cleanup_failures:
+                cleanup_errors = [
+                    f"{name}: {type(exc).__name__}: {exc}"
+                    for name, exc in cleanup_failures
+                ]
                 if failure is None:
                     status = "infrastructure_error"
                     failure = ServiceError(
@@ -334,23 +364,6 @@ class CaseRunner:
                                 "cleanup_errors": cleanup_errors,
                             }
                         }
-                    )
-            if failure is None and deadline is not None:
-                try:
-                    deadline.check()
-                except (CaseCancelled, CaseTimeout) as exc:
-                    status = (
-                        "cancelled"
-                        if isinstance(exc, CaseCancelled)
-                        else "infrastructure_error"
-                    )
-                    failure = ServiceError(
-                        code="cancelled"
-                        if isinstance(exc, CaseCancelled)
-                        else "timeout",
-                        message=str(exc),
-                        retryable=isinstance(exc, CaseTimeout),
-                        details={"stage": "service.cleanup"},
                     )
             runtime = None
             if runtime_verification is not None:

@@ -393,12 +393,16 @@ def test_runner_discards_action_returned_after_case_deadline_or_cancel(
     assert store.load("run1", "case1") == result
 
 
-def test_runner_does_not_publish_score_after_cleanup_exceeds_deadline(
-    tmp_path: Path,
+@pytest.mark.parametrize("cancelled", [False, True])
+@pytest.mark.parametrize("cleanup", ["passive", "check", "mixed"])
+def test_runner_discards_score_if_case_ends_during_cleanup(
+    tmp_path: Path, cancelled: bool, cleanup: str
 ) -> None:
     from roborsi.evaluation.messages import StepResult
 
     now = [10.0]
+    cancellation = Event()
+    deadline = CaseDeadline(5.0, cancel_event=cancellation, clock=lambda: now[0])
 
     class ActingAgent(_FakeAgent):
         def act(self, observation: Observation, *, timeout_s: float) -> Action:
@@ -410,8 +414,13 @@ def test_runner_does_not_publish_score_after_cleanup_exceeds_deadline(
             )
 
         def close(self) -> None:
-            now[0] += 6.0
+            if cancelled:
+                cancellation.set()
+            else:
+                now[0] += 6.0
             super().close()
+            if cleanup == "mixed":
+                raise TimeoutError("agent close failed")
 
     class ScoringAdapter(_FakeAdapter):
         def step(self, action: Action, *, timeout_s: float) -> StepResult:
@@ -440,12 +449,27 @@ def test_runner_does_not_publish_score_after_cleanup_exceeds_deadline(
         Provenance(),
         ActingAgent(),
         ScoringAdapter(),
-        deadline=CaseDeadline(5.0, clock=lambda: now[0]),
+        deadline=deadline,
+        runtime_cleanup=None if cleanup == "passive" else deadline.check,
     )
 
-    assert result.status == "infrastructure_error" and result.score is None
-    assert result.error is not None and result.error.code == "timeout"
+    assert result.score is None and result.error is not None
+    assert result.error.details["stage"] == "service.cleanup"
     assert store.load("run1", "case1") == result
+    if cleanup != "passive":
+        reason = "CaseCancelled" if cancelled else "CaseTimeout"
+        assert f"runtime: {reason}:" in result.error.details["cleanup_errors"][-1]
+    if cleanup == "mixed":
+        assert (
+            "agent: TimeoutError: agent close failed"
+            in result.error.details["cleanup_errors"]
+        )
+        assert result.status == result.error.code == "infrastructure_error"
+        assert not result.error.retryable
+    else:
+        assert result.status == ("cancelled" if cancelled else "infrastructure_error")
+        assert result.error.code == ("cancelled" if cancelled else "timeout")
+        assert result.error.retryable is (not cancelled)
 
 
 def test_runner_rejects_corrupt_initial_media_before_agent_reset(

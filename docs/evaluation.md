@@ -65,6 +65,12 @@ retries eligible failures or unpublished cases. It rejects resume while the
 previous worker owns the execution lock. Resume records preserve links to the
 earlier results; they do not overwrite the earlier run.
 
+| `service.cleanup` | `status` | `error.code` | `error.retryable` | `--resume-from` |
+| --- | --- | --- | --- | --- |
+| `CaseTimeout` | `infrastructure_error` | `timeout` | `true` | `episode_id != previous.episode_id` |
+| `CaseCancelled` | `cancelled` | `cancelled` | `false` | `episode_id == previous.episode_id` |
+| `ValueError` + `CaseTimeout` | `infrastructure_error` | `infrastructure_error` | `false` | `episode_id == previous.episode_id` |
+
 ## Compare results
 
 Use case IDs from `bench status`:

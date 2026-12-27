@@ -20,7 +20,7 @@ from pathlib import Path
 
 from roborsi.benchmarks.registry import RegisteredTask
 from roborsi.evaluation.benchmark_client import BenchmarkClient
-from roborsi.evaluation.deadline import CaseDeadline
+from roborsi.evaluation.deadline import CaseCancelled, CaseDeadline, CaseTimeout
 from roborsi.evaluation.messages import (
     BenchmarkRuntimeInfo,
     BenchmarkRuntimeRecord,
@@ -145,12 +145,18 @@ class _HttpBenchmarkSession(AbstractContextManager):
     def __enter__(self):
         return self
 
-    def __exit__(self, *exc):
+    def __exit__(self, exc_type, exc, tb):
         self.client.close()
-        if self.deadline is not None:
-            self.deadline.check()
-        with interrupt_http_calls(self.deadline.check if self.deadline else None):
-            self.lock.verify()
+        try:
+            if self.deadline is not None:
+                self.deadline.check()
+            with interrupt_http_calls(self.deadline.check if self.deadline else None):
+                self.lock.verify()
+        except (CaseCancelled, CaseTimeout):
+            if exc_type is None:
+                raise
+            # Let ExitStack propagate the earlier teardown failure.
+            return
         self.runtime_record = BenchmarkRuntimeRecord(
             info=self.lock.info,
             assets_version=_digest(self.lock.assets),
